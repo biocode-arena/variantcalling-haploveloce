@@ -50,8 +50,8 @@
 <rect x="16" y="532" width="448" height="107" fill="#ffffff" stroke="#c3ccd2" rx="6" stroke-dasharray="4 3"/>
 <text x="28" y="551.96" font-size="11" fill="#56657a" font-weight="600">Candidate discovery · If gaps</text>
 <text x="28" y="574.04" font-size="14" fill="#202c3a" font-weight="600">Select indel candidates</text>
-<text x="28" y="594.32" font-size="12" fill="#56657a">Keep up to 4 alleles; use depth/repeat support cutoffs, ≥1/6 top</text>
-<text x="28" y="609.32" font-size="12" fill="#56657a">support, and 4 bp look-ahead.</text>
+<text x="28" y="594.32" font-size="12" fill="#56657a">Keep up to 4 alleles; use depth/repeat support cutoffs, ≥1/6 of top</text>
+<text x="28" y="609.32" font-size="12" fill="#56657a">allele support, and 4 bp look-ahead.</text>
 <text x="28" y="623.96" font-size="11" fill="#56657a">Drops: weak or masked indel candidates</text>
 </g>
 <g data-stage="realign">
@@ -86,8 +86,8 @@
 <g data-stage="snv_candidates">
 <rect x="16" y="1141" width="448" height="86" fill="#ffffff" stroke="#c3ccd2" rx="6"/>
 <text x="28" y="1162.04" font-size="14" fill="#202c3a" font-weight="600">Select single-base candidates</text>
-<text x="28" y="1182.32" font-size="12" fill="#56657a">Rank 2 ALTs at depth ≥2; require ≥2 leading reads; subtract tips near</text>
-<text x="28" y="1197.32" font-size="12" fill="#56657a">indels or when mean depth &gt;16.</text>
+<text x="28" y="1182.32" font-size="12" fill="#56657a">Rank 2 ALTs at depth ≥2; top ALT needs ≥2 reads; subtract read-end</text>
+<text x="28" y="1197.32" font-size="12" fill="#56657a">counts near indels or at mean depth &gt;16.</text>
 <text x="28" y="1211.96" font-size="11" fill="#56657a">Drops: masked or weak SNV candidates</text>
 </g>
 <g data-stage="snv_scores">

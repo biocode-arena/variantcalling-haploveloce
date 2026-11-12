@@ -22,14 +22,12 @@ Rank 4 of 16 in the variantcalling Software Ranking, feed of 2026-11-11.
 
 *Figure 1. How HaploVeloce works. Steps of the default run in the benchmark, summarised by an LLM from the benchmarked source, each anchored to code lines. Tags name the ontology slot.*
 
-The C++ caller memory-maps the BAM and decompresses BGZF batches in parallel.
-It filters alignments, suppresses presumed mate overlaps and accumulates base counts with quality sums.
-CIGAR indels of at most 64 bases are left-normalized.
-At each candidate anchor, it retains up to four alleles and constructs reference and alternate haplotypes across a repeat-extended window.
-Anchored read segments and selected soft-clipped ends provide scores: equal-length comparisons penalize mismatches, while unequal lengths search the placement of one gap.
-Diploid score comparisons use depth-dependent priors.
-SNVs use separate count-and-quality genotype scores, with suppression at deletion-marked positions.
-Calls are sorted and written as PASS VCF records with GT; the local scoring model does not search multiple-gap alignments.
+- Left-normalize CIGAR indels of at most 64 bases
+- Build reference and alternate haplotypes from up to four alleles per anchor in repeat-extended windows
+- Score read segments by mismatch penalties or a one-gap search, without multiple-gap alignments
+- Compare diploid scores with depth-dependent priors
+- Use separate count-and-quality SNV genotype scores, suppressing calls at deletion-marked positions
+- Write sorted PASS VCF records with GT
 
 ## Design compared with established tools
 

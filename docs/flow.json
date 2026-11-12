@@ -223,7 +223,7 @@
     {
       "id": "indel_candidates",
       "title": "Select indel candidates",
-      "detail": "Keep up to 4 alleles; use depth/repeat support cutoffs, ≥1/6 top support, and 4 bp look-ahead.",
+      "detail": "Keep up to 4 alleles; use depth/repeat support cutoffs, ≥1/6 of top allele support, and 4 bp look-ahead.",
       "methods": [
         "candidate_discovery/pileup_thresholds/allele_count_and_fraction_threshold"
       ],
@@ -552,7 +552,7 @@
     {
       "id": "snv_candidates",
       "title": "Select single-base candidates",
-      "detail": "Rank 2 ALTs at depth ≥2; require ≥2 leading reads; subtract tips near indels or when mean depth >16.",
+      "detail": "Rank 2 ALTs at depth ≥2; top ALT needs ≥2 reads; subtract read-end counts near indels or at mean depth >16.",
       "methods": [],
       "condition": null,
       "drops": "masked or weak SNV candidates",
