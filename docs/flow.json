@@ -1,0 +1,830 @@
+{
+  "schema_version": "toolrepo-flow/1",
+  "tool": "HaploVeloce",
+  "category": "variantcalling",
+  "source": {
+    "files": [
+      "build.sh",
+      "run.sh",
+      "src/main.cpp"
+    ]
+  },
+  "author": {
+    "model": "gpt-6-astra",
+    "date": "2026-11-12"
+  },
+  "inputs": [
+    {
+      "id": "bam",
+      "label": "Aligned reads",
+      "format": "BAM",
+      "read": true
+    },
+    {
+      "id": "reference",
+      "label": "Reference",
+      "format": "FASTA",
+      "read": true
+    }
+  ],
+  "stages": [
+    {
+      "id": "load",
+      "title": "Load chr20 and platform",
+      "detail": "Read chr20 and BAM; first read-group PL sets the platform, defaulting to Illumina.",
+      "methods": [],
+      "condition": null,
+      "drops": "other reference contigs",
+      "reads": [
+        "reference",
+        "bam"
+      ],
+      "evidence": [
+        {
+          "file": "run.sh",
+          "lines": [
+            12,
+            12
+          ],
+          "snippet": "exec \"$BIN\" \"$1\" \"$2\" \"$3\" \"$4\""
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            275,
+            321
+          ],
+          "snippet": "if (name == \"chr20\") in_chr20 = true;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            527,
+            543
+          ],
+          "snippet": "std::string ref = load_chr20_fasta(ref_path);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            535,
+            543
+          ],
+          "snippet": "int fd = open(bam_path.c_str(), O_RDONLY);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            569,
+            575
+          ],
+          "snippet": "Platform platform = PL_ILLUMINA;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            612,
+            634
+          ],
+          "snippet": "if (!found_pl && tok.rfind(\"PL:\", 0) == 0) {"
+        }
+      ]
+    },
+    {
+      "id": "pileup",
+      "title": "Select reads and tally bases",
+      "detail": "Filter alignments at MAPQ ≥1; count bases at Q ≥10 with platform, clipping and mate-overlap rules.",
+      "methods": [
+        "read_and_base_quality/read_selection/alignment_quality_filters"
+      ],
+      "condition": null,
+      "drops": "flag-excluded reads, MAPQ 0",
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            647,
+            647
+          ],
+          "snippet": "const size_t BATCH_BLOCKS = 4096;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            669,
+            705
+          ],
+          "snippet": "while (b_cur < blocks.size() || !carry_buf.empty()) {"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            736,
+            746
+          ],
+          "snippet": "if (flag & (0x4 | 0x100 | 0x200 | 0x400)) continue;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            736,
+            746
+          ],
+          "snippet": "if (mapq < 1) continue;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            797,
+            817
+          ],
+          "snippet": "if (left_clip + right_clip >= 28) skip_snv = true;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            811,
+            816
+          ],
+          "snippet": "overlap_end = next_pos0 + l_seq - 4;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            821,
+            871
+          ],
+          "snippet": "if (bidx >= 0 && qv >= 10) {"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            863,
+            870
+          ],
+          "snippet": "s.qual_sum[bidx] += eff_q;"
+        }
+      ]
+    },
+    {
+      "id": "normalise",
+      "title": "Left-align indel observations",
+      "detail": "Extract CIGAR gaps ≤64 bp; left-shift repeats, rotate insertions and pool identical alleles.",
+      "methods": [
+        "representation_and_merging/allele_normalisation/indel_left_alignment"
+      ],
+      "condition": "If gaps",
+      "drops": "gap observations over 64 bp",
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            877,
+            879
+          ],
+          "snippet": "len <= 64 && q_idx >= 3 && q_idx + (int32_t)len + 3 <= l_seq"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            887,
+            896
+          ],
+          "snippet": "while (anchor > 0 && ref[anchor] == ins.back()) {"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            888,
+            892
+          ],
+          "snippet": "for (size_t m = ins.size() - 1; m > 0; --m) ins[m] = ins[m - 1];"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            894,
+            896
+          ],
+          "snippet": "auto& st_ind = indel_counts[(uint32_t)anchor][key];"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            901,
+            911
+          ],
+          "snippet": "while (anchor > 0 && ref[anchor] == ref[anchor + del_len]) {"
+        }
+      ]
+    },
+    {
+      "id": "indel_candidates",
+      "title": "Select indel candidates",
+      "detail": "Keep up to 4 alleles; use depth/repeat support cutoffs, ≥1/6 top support, and 4 bp look-ahead.",
+      "methods": [
+        "candidate_discovery/pileup_thresholds/allele_count_and_fraction_threshold"
+      ],
+      "condition": "If gaps",
+      "drops": "weak or masked indel candidates",
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            923,
+            934
+          ],
+          "snippet": "if (deleted_mask[p]) {"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            953,
+            956
+          ],
+          "snippet": "if (cands.size() > 4) cands.resize(4);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            973,
+            1006
+          ],
+          "snippet": "while (nit != indel_counts.end() && nit->first <= p + 4) {"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1009,
+            1019
+          ],
+          "snippet": "uint16_t min_cnt = (loc_depth <= 13) ? 1 : 2;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1010,
+            1014
+          ],
+          "snippet": "min_cnt = std::max<uint16_t>(3, loc_depth / 5);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1021,
+            1028
+          ],
+          "snippet": "if (cands[k].count >= min_c2 && cands[k].count * 6 >= cands[0].count) {"
+        }
+      ]
+    },
+    {
+      "id": "realign",
+      "title": "Build and realign haplotypes",
+      "detail": "Build repeat-window haplotypes (25/35 bp flanks); place one gap to minimize mismatches or rescue clips.",
+      "methods": [
+        "local_haplotype_construction/local_realignment/realignment_to_candidate_haplotypes"
+      ],
+      "condition": "If indels",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            445,
+            461
+          ],
+          "snippet": "for (uint32_t period = 1; period <= 16; ++period) {"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1042,
+            1044
+          ],
+          "snippet": "uint32_t win_start = (p > 25) ? (p - 25) : 0;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1042,
+            1044
+          ],
+          "snippet": "uint32_t win_end = std::min((uint32_t)ref.size(), active_end + 35);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1047,
+            1065
+          ],
+          "snippet": "haps[0] = ref.substr(win_start, win_end - win_start);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1098,
+            1108
+          ],
+          "snippet": "if (rp <= (int32_t)p - 3 && qp >= left_margin) {"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            503,
+            506
+          ],
+          "snippet": "if (cur_mm < best_mm) best_mm = cur_mm;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1149,
+            1169
+          ],
+          "snippet": "if (sub_len >= 6 && sub_len <= 100) {"
+        }
+      ]
+    },
+    {
+      "id": "indel_scores",
+      "title": "Score indel read matches",
+      "detail": "Use platform/repeat gap costs +0.8 per mismatch; equal-length scores use base Q clamped to 8–25.",
+      "methods": [
+        "read_likelihood/indel_error_model/repeat_context_indel_error_model"
+      ],
+      "condition": "If indels",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            481,
+            491
+          ],
+          "snippet": "double mm_scale = both_anchored ? 0.04 : 0.10;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            485,
+            488
+          ],
+          "snippet": "int q = std::min<int>(25, r_qual ? r_qual[i] : 20);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            486,
+            488
+          ],
+          "snippet": "if (q < 8) q = 8;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            509,
+            519
+          ],
+          "snippet": "if (hp_len >= 5 && diff <= 2) gap_pen = 1.65 + 0.30 * diff;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            509,
+            519
+          ],
+          "snippet": "return -gap_pen - 0.8 * best_mm;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1121,
+            1125
+          ],
+          "snippet": "lls[k] = std::max(floor_val, lls[k] - max_ll);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1137,
+            1148
+          ],
+          "snippet": "read_lls.push_back(std::move(lls));"
+        }
+      ]
+    },
+    {
+      "id": "indel_genotypes",
+      "title": "Infer indel genotypes",
+      "detail": "Enumerate diploid allele pairs; mix heterozygotes 1:1 and add priors that change at depth 13.",
+      "methods": [
+        "genotype_model/bayesian_genotyping/site_genotype_posterior"
+      ],
+      "condition": "If scored reads",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1199,
+            1206
+          ],
+          "snippet": "if (!read_lls.empty()) {"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1205,
+            1215
+          ],
+          "snippet": "for (int g2 = g1; g2 <= K; ++g2) {"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1208,
+            1215
+          ],
+          "snippet": "ll += m + std::log10(0.5 * std::pow(10.0, a - m) + 0.5 * std::pow(10.0, b - m));"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1217,
+            1228
+          ],
+          "snippet": "else if (g1 == 0 && g2 > 0) prior = (loc_depth <= 13) ? -1.8 : -2.2;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1223,
+            1228
+          ],
+          "snippet": "double post = ll + prior;"
+        }
+      ]
+    },
+    {
+      "id": "indel_records",
+      "title": "Keep indels and mask sites",
+      "detail": "Pad ALTs to one REF; QUAL ≥8/12 by depth or ≥14 for ONT homopolymers ≥5 bp; set exclusion/proximity masks.",
+      "methods": [
+        "representation_and_merging/site_resolution/multiallelic_record_merging"
+      ],
+      "condition": "If scored",
+      "drops": "indels below the QUAL cutoff",
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1233,
+            1235
+          ],
+          "snippet": "double min_qual = (platform == PL_ONT && hp_len >= 5) ? 14.0 : ((loc_depth <= 13) ? 8.0 : 12.0);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1233,
+            1239
+          ],
+          "snippet": "if ((best_g1 > 0 || best_g2 > 0) && qual >= min_qual) {"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1253,
+            1272
+          ],
+          "snippet": "std::string ref_allele = ref.substr(p, 1 + max_del);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1262,
+            1272
+          ],
+          "snippet": "if (ai > 0) alt_str += \",\";"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1274,
+            1282
+          ],
+          "snippet": "gt_str = \"1/2\";"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1287,
+            1293
+          ],
+          "snippet": "for (uint32_t dp = p + 1; dp <= p + max_del + 1 && dp < ref.size(); ++dp) {"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1295,
+            1299
+          ],
+          "snippet": "uint32_t m_end = std::min((uint32_t)ref.size() - 1, active_end + 3);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1308,
+            1334
+          ],
+          "snippet": "flushed_up_to = safe_indel_end;"
+        }
+      ]
+    },
+    {
+      "id": "snv_candidates",
+      "title": "Select single-base candidates",
+      "detail": "Rank 2 ALTs at depth ≥2; require ≥2 leading reads; subtract tips near indels or when mean depth >16.",
+      "methods": [],
+      "condition": null,
+      "drops": "masked or weak SNV candidates",
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1337,
+            1348
+          ],
+          "snippet": "double avg_depth = 30.0;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1342,
+            1348
+          ],
+          "snippet": "for (uint32_t p = sp; p < ep; p += 16) {"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1342,
+            1348
+          ],
+          "snippet": "if (cnt_d > 100) avg_depth = (double)sum_d / (double)cnt_d;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1352,
+            1363
+          ],
+          "snippet": "if (deleted_mask[p]) continue;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1355,
+            1363
+          ],
+          "snippet": "bool ignore_tips_globally = (avg_depth > 16.0);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1363,
+            1386
+          ],
+          "snippet": "if (alt1 < 0 || cnt1 < 2) continue;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1388,
+            1392
+          ],
+          "snippet": "if (mean_mq_ref >= 50.0 && mean_mq_alt < 25.0) continue;"
+        }
+      ]
+    },
+    {
+      "id": "snv_scores",
+      "title": "Score single-base genotypes",
+      "detail": "Score 0/0, 0/1, 1/1 and eligible 1/2 from quality sums; heterozygotes use −0.30103 per allele read.",
+      "methods": [
+        "read_likelihood/quality_score_model/base_quality_error_model"
+      ],
+      "condition": "If SNV candidates",
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1395,
+            1401
+          ],
+          "snippet": "q_alt1 = std::max(0.0, q_alt1 - 26.0 * s.tip_cnt[alt1]);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1403,
+            1411
+          ],
+          "snippet": "double ll_00 = -0.1 * (q_alt1 + q_alt2);"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1405,
+            1411
+          ],
+          "snippet": "double ll_01 = -0.30103 * (ref_cnt + cnt1) - 0.1 * q_alt2;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1405,
+            1411
+          ],
+          "snippet": "double ll_11 = -0.1 * zq_ref - 0.1 * q_alt2;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1408,
+            1411
+          ],
+          "snippet": "uint16_t min_c2 = (s.depth <= 14) ? 2 : 3;"
+        }
+      ]
+    },
+    {
+      "id": "snv_calls",
+      "title": "Call diploid single-base sites",
+      "detail": "Add priors; require log10 margin >0.75 if mean depth ≤16 and ≥2 high-Q ALT reads, otherwise >1.5.",
+      "methods": [
+        "variant_filtering/confidence_threshold/posterior_quality_threshold"
+      ],
+      "condition": "If SNV candidates",
+      "drops": "SNVs failing the posterior cutoff",
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1413,
+            1419
+          ],
+          "snippet": "double prior_het = (avg_depth <= 16.0 && hq1 >= 2) ? -1.4 : -2.6;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1416,
+            1424
+          ],
+          "snippet": "double post_12 = ll_12 - 4.2;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1421,
+            1424
+          ],
+          "snippet": "double min_post_diff = (avg_depth <= 16.0 && hq1 >= 2) ? 0.75 : 1.5;"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1421,
+            1424
+          ],
+          "snippet": "if (best_alt_post > post_00 + min_post_diff) {"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1428,
+            1438
+          ],
+          "snippet": "all_calls.push_back({p, r_str, a_str, qual, gt_str});"
+        }
+      ]
+    },
+    {
+      "id": "write",
+      "title": "Sort and write variants",
+      "detail": "Stable-sort chr20 calls by position; write one-sample VCF 4.2 with unphased GT, PASS and QUAL capped at 999.",
+      "methods": [],
+      "condition": null,
+      "drops": null,
+      "reads": [],
+      "evidence": [
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            636,
+            642
+          ],
+          "snippet": "std::fprintf(out, \"##fileformat=VCFv4.2\\n\");"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1282,
+            1282
+          ],
+          "snippet": "all_calls.push_back({p, ref_allele, alt_str, std::min(999.0, qual), gt_str});"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1424,
+            1424
+          ],
+          "snippet": "double qual = std::min(999.0, 10.0 * (best_alt_post - post_00));"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1443,
+            1445
+          ],
+          "snippet": "std::stable_sort(all_calls.begin(), all_calls.end(), [](const CalledVar& a, const CalledVar& b) {"
+        },
+        {
+          "file": "src/main.cpp",
+          "lines": [
+            1447,
+            1450
+          ],
+          "snippet": "std::fprintf(out, \"chr20\\t%u\\t.\\t%s\\t%s\\t%.1f\\tPASS\\t.\\tGT\\t%s\\n\","
+        }
+      ]
+    }
+  ],
+  "rows": [
+    [
+      "load"
+    ],
+    [
+      "pileup"
+    ],
+    [
+      "normalise"
+    ],
+    [
+      "indel_candidates"
+    ],
+    [
+      "realign"
+    ],
+    [
+      "indel_scores"
+    ],
+    [
+      "indel_genotypes"
+    ],
+    [
+      "indel_records"
+    ],
+    [
+      "snv_candidates"
+    ],
+    [
+      "snv_scores"
+    ],
+    [
+      "snv_calls"
+    ],
+    [
+      "write"
+    ]
+  ],
+  "loops": [
+    {
+      "first_row": 1,
+      "last_row": 7,
+      "label": "Repeat per BAM batch (4,096 blocks)"
+    }
+  ],
+  "bypass": [],
+  "outputs": [
+    {
+      "id": "variants",
+      "label": "Variants",
+      "format": "VCF 4.2; diploid GT"
+    }
+  ]
+}

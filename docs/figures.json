@@ -1,0 +1,26 @@
+{
+  "flow_has_accent_key": false,
+  "flow_stage_count": 12,
+  "flow_stage_titles": [
+    "Load chr20 and platform",
+    "Select reads and tally bases",
+    "Left-align indel observations",
+    "Select indel candidates",
+    "Build and realign haplotypes",
+    "Score indel read matches",
+    "Infer indel genotypes",
+    "Keep indels and mask sites",
+    "Select single-base candidates",
+    "Score single-base genotypes",
+    "Call diploid single-base sites",
+    "Sort and write variants"
+  ],
+  "tool": "HaploVeloce",
+  "category": "variantcalling",
+  "ontology_task": "variantcalling",
+  "feed_date": "2026-11-11",
+  "ontology_row_count": 28,
+  "tool_method_count": 9,
+  "ontology_outside_count": 0,
+  "ontology_alt": "HaploVeloce ranks 4 of 16 in variantcalling (Combined 86.9, SOTA baseline 81.4). It uses 9 ontology methods; 0 are outside the reference library."
+}
